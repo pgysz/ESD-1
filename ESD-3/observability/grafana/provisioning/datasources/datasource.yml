@@ -1,0 +1,27 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://10.250.0.30:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      httpMethod: POST
+      timeInterval: "2s"
+
+  - name: Elasticsearch
+    uid: elasticsearch
+    type: elasticsearch
+    access: proxy
+    url: http://10.250.0.50:9200
+    editable: true
+    jsonData:
+      index: "attendance-logs-*"
+      timeField: "@timestamp"
+      esVersion: "8.15.0"
+      timeInterval: "2s"
+      logMessageField: message
+      logLevelField: level

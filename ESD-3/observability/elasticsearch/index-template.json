@@ -1,0 +1,30 @@
+{
+  "index_patterns": ["attendance-logs-*"],
+  "priority": 500,
+  "template": {
+    "settings": {
+      "index.lifecycle.name": "attendance-logs-policy"
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp":       { "type": "date" },
+        "service":          { "type": "keyword" },
+        "replica":          { "type": "keyword" },
+        "level":            { "type": "keyword" },
+        "protocol":         { "type": "keyword" },
+        "method":           { "type": "keyword" },
+        "path":             { "type": "keyword" },
+        "response_code":    { "type": "integer" },
+        "grpc_status":      { "type": "keyword" },
+        "duration_ms":      { "type": "float" },
+        "upstream_host":    { "type": "keyword" },
+        "upstream_cluster": { "type": "keyword" },
+        "upstream_replica": { "type": "keyword" },
+        "response_flags":   { "type": "keyword" },
+        "trace_id":         { "type": "keyword" },
+        "request_id":       { "type": "keyword" },
+        "message":          { "type": "text" }
+      }
+    }
+  }
+}

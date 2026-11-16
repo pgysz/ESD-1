@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignment 3: Load Balancing and Observability with Envoy</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --bg-soft: #f8fafc;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 28px 20px 60px;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: #e2e8f0;
+      line-height: 1.5;
+      font-size: 13.5px;
+    }
+
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 36px 44px;
+      border-radius: 8px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    header.report-header {
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    h2 {
+      margin: 26px 0 10px;
+      padding-bottom: 4px;
+      font-size: 16.5px;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      break-after: avoid;
+    }
+
+    h3 {
+      margin: 16px 0 6px;
+      font-size: 14px;
+      color: var(--ink);
+      break-after: avoid;
+    }
+
+    p { margin: 6px 0 10px; }
+    ul, ol { margin: 6px 0 10px 20px; padding: 0; }
+    li { margin-bottom: 4px; }
+
+    code {
+      font-family: Consolas, "Cascadia Code", "Courier New", monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: Consolas, "Cascadia Code", "Courier New", monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      margin: 8px 0 12px;
+      break-inside: avoid;
+    }
+
+    pre.editable-log {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px dashed #94a3b8;
+      white-space: pre-wrap;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+      font-size: 12.5px;
+    }
+
+    .toolbar button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .toolbar button:hover { background: #1e40af; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--bg-soft);
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    tr { break-inside: avoid; }
+
+    .diagram-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      background: #ffffff;
+      margin: 10px 0 14px;
+      break-inside: avoid;
+    }
+
+    .fill {
+      display: inline-block;
+      min-width: 54px;
+      padding: 0 4px;
+      background: var(--warn-bg);
+      border: 1px dashed var(--warn-border);
+      border-radius: 3px;
+      font-weight: 600;
+      color: #92400e;
+    }
+
+    .fill:focus {
+      outline: 2px solid var(--accent);
+      background: #ffffff;
+      color: var(--ink);
+    }
+
+    .screenshot-box {
+      border: 2px dashed #94a3b8;
+      background: var(--bg-soft);
+      border-radius: 6px;
+      padding: 14px 16px;
+      margin: 12px 0 16px;
+      break-inside: avoid;
+    }
+
+    .screenshot-box.has-image {
+      border-style: solid;
+      border-color: var(--border);
+      background: #ffffff;
+      padding: 10px;
+    }
+
+    .screenshot-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .screenshot-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+
+    .screenshot-desc {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .screenshot-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .screenshot-controls input[type="file"] {
+      font-size: 12px;
+    }
+
+    .clear-btn {
+      display: none;
+      background: #e2e8f0;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11.5px;
+    }
+
+    .screenshot-box.has-image .clear-btn {
+      display: inline-block;
+    }
+
+    .screenshot-preview {
+      display: none;
+      width: 100%;
+      max-height: 520px;
+      object-fit: contain;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+      margin-top: 6px;
+    }
+
+    .screenshot-box.has-image .screenshot-preview {
+      display: block;
+    }
+
+    .callout {
+      background: var(--bg-soft);
+      border-left: 4px solid var(--accent);
+      padding: 9px 12px;
+      margin: 10px 0 12px;
+      font-size: 12.5px;
+      break-inside: avoid;
+    }
+
+    @page {
+      size: A4;
+      margin: 13mm 12mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        font-size: 11.5px;
+      }
+      .page {
+        box-shadow: none;
+        padding: 0;
+        max-width: none;
+      }
+      .no-print { display: none !important; }
+      .fill {
+        background: transparent;
+        border: none;
+        padding: 0;
+        color: var(--ink);
+        font-weight: inherit;
+      }
+      pre.editable-log {
+        border: 1px solid var(--border);
+      }
+      .screenshot-box {
+        border-color: var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="toolbar no-print">
+      <div>
+        <strong>Interactive Report Mode:</strong> Click any amber placeholder to type your live numbers from
+        <code>results/summary_table.md</code>, attach screenshots in the boxes below, then print to PDF.
+      </div>
+      <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+
+    <header class="report-header">
+      <h1>Assignment 3: Load Balancing and Observability with Envoy</h1>
+      <div class="meta-grid">
+        <span><strong>Course:</strong> Enterprise Software Development, Fall 2026</span>
+        <span><strong>Service:</strong> Attendance Service (HTTP REST + Unary gRPC, extended from A2)</span>
+        <span><strong>Stack:</strong> Envoy v1.30 · Prometheus v2.55.1 · Grafana 11.3.0 · Filebeat 8.15.3 · Elasticsearch 8.15.3 · Kibana 8.15.3</span>
+      </div>
+    </header>
+
+    <!-- ========================================================= PART A -->
+    <h2>Part A: Architecture, Per-Call Routing, and Shared State</h2>
+    <p>
+      Three identical application containers (<code>replica-a</code>, <code>replica-b</code>, <code>replica-c</code>) are built
+      from one image (<code>Dockerfile</code>) and run on a dedicated Docker bridge subnet (<code>a3net</code>,
+      <code>10.250.0.0/24</code>) with fixed IPv4 addresses (<code>10.250.0.11</code>, <code>.12</code>, <code>.13</code>).
+      Each container launches both the Flask/Gunicorn HTTP server (<code>:8000</code>) and the Python gRPC server
+      (<code>:50051</code>, Prometheus on <code>:8001</code>) via <code>start.sh</code> so stopping a replica disables both
+      interfaces together. Static IPs ensure Envoy uses <code>type: STATIC</code> clusters and never bypasses active health
+      checks via Docker DNS removal in Part D.3.
+    </p>
+
+    <div class="diagram-card">
+      <svg viewBox="0 0 880 325" width="100%" role="img" aria-label="System Architecture Diagram for Envoy Load Balancing and Observability">
+        <title>Assignment 3 Architecture: Clients, Envoy Proxy, Replicas A/B/C, Shared Storage, and Observability Stack</title>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+          </marker>
+        </defs>
+        <!-- Client -->
+        <rect x="235" y="10" width="410" height="48" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+        <text x="440" y="30" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Open-Loop Load Generator (scripts/load_generator.py)</text>
+        <text x="440" y="47" text-anchor="middle" font-size="11" fill="#334155">50 RPS · 60s · No Retries · UUID x-trace-id · 1 gRPC TCP Channel</text>
+
+        <!-- Envoy -->
+        <rect x="200" y="88" width="480" height="58" rx="6" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+        <text x="440" y="108" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">Envoy Proxy v1.30 (10.250.0.20)</text>
+        <text x="440" y="124" text-anchor="middle" font-size="11" fill="#334155">http_listener :8080 (HTTP/1.1) · grpc_listener :9090 (HTTP/2 L7 per-RPC)</text>
+        <text x="440" y="139" text-anchor="middle" font-size="10.5" fill="#475569">Admin &amp; /stats/prometheus :9901 · JSON Access Logs -&gt; /logs/envoy.log</text>
+
+        <line x1="340" y1="58" x2="340" y2="86" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <text x="332" y="76" text-anchor="end" font-size="10" fill="#1d4ed8">HTTP :8080</text>
+        <line x1="540" y1="58" x2="540" y2="86" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <text x="548" y="76" text-anchor="start" font-size="10" fill="#1d4ed8">gRPC HTTP/2 :9090</text>
+
+        <!-- Replicas -->
+        <rect x="35" y="182" width="180" height="66" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+        <text x="125" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Replica A (10.250.0.11)</text>
+        <text x="125" y="218" text-anchor="middle" font-size="10.5" fill="#334155">HTTP :8000 · gRPC :50051</text>
+        <text x="125" y="234" text-anchor="middle" font-size="10.5" fill="#334155">gRPC Metrics :8001</text>
+
+        <rect x="245" y="182" width="180" height="66" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+        <text x="335" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Replica B (10.250.0.12)</text>
+        <text x="335" y="218" text-anchor="middle" font-size="10.5" fill="#334155">HTTP :8000 · gRPC :50051</text>
+        <text x="335" y="234" text-anchor="middle" font-size="10.5" fill="#334155">Delay toggle: delay_B.ms</text>
+
+        <rect x="455" y="182" width="180" height="66" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+        <text x="545" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Replica C (10.250.0.13)</text>
+        <text x="545" y="218" text-anchor="middle" font-size="10.5" fill="#334155">HTTP :8000 · gRPC :50051</text>
+        <text x="545" y="234" text-anchor="middle" font-size="10.5" fill="#334155">gRPC Metrics :8001</text>
+
+        <line x1="280" y1="146" x2="145" y2="180" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="380" y1="146" x2="340" y2="180" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow)"/>
+        <line x1="490" y1="146" x2="540" y2="180" stroke="#334155" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+        <!-- Shared Storage -->
+        <rect x="35" y="268" width="600" height="46" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+        <text x="335" y="287" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Shared Volumes: /data/attendance.db (SQLite WAL + UNIQUE Constraint) &amp; /logs/*.log</text>
+        <text x="335" y="303" text-anchor="middle" font-size="10.5" fill="#475569">Consistent reads/writes &amp; duplicate prevention across A, B, and C</text>
+
+        <line x1="125" y1="248" x2="125" y2="266" stroke="#92400e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="335" y1="248" x2="335" y2="266" stroke="#92400e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="545" y1="248" x2="545" y2="266" stroke="#92400e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Observability Stack -->
+        <rect x="665" y="165" width="195" height="149" rx="6" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/>
+        <text x="762" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Observability Stack</text>
+        <text x="678" y="206" font-size="10.5" fill="#334155">• Prometheus (.30:9091)</text>
+        <text x="686" y="220" font-size="10" fill="#475569">Direct scrape :8000,:8001,:9901</text>
+        <text x="678" y="242" font-size="10.5" fill="#334155">• Grafana (.40:3000)</text>
+        <text x="686" y="256" font-size="10" fill="#475569">Dashboard UID: a3-envoy-lb</text>
+        <text x="678" y="278" font-size="10.5" fill="#334155">• Filebeat (.60) -&gt; ES (.50:9200)</text>
+        <text x="686" y="292" font-size="10" fill="#475569">Kibana (.55:5601) · attendance-logs-*</text>
+
+        <line x1="680" y1="120" x2="735" y2="163" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+        <line x1="635" y1="215" x2="663" y2="215" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+      </svg>
+    </div>
+
+    <h3>Shared vs. Per-Replica State Classification</h3>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">State Type</th>
+          <th scope="col">Placement</th>
+          <th scope="col">Failure Mode If Kept Per-Replica In Memory</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Application Data</strong> (<code>attendance</code> records)</td>
+          <td><strong>Shared</strong> across all replicas in SQLite WAL (<code>/data/attendance.db</code>).</td>
+          <td>Writes on Replica A are invisible to reads on B or C, causing missing records and inconsistent <code>404</code> / <code>NOT_FOUND</code> responses.</td>
+        </tr>
+        <tr>
+          <td><strong>Idempotency / Duplicate-Prevention</strong></td>
+          <td><strong>Shared</strong> via <code>UNIQUE(student_id, class_date)</code> returning HTTP <code>409</code> / gRPC <code>ALREADY_EXISTS</code>.</td>
+          <td>Duplicate <code>POST</code> / <code>MarkAttendance</code> calls hitting A and B both pass local in-memory checks, creating duplicate attendance entries.</td>
+        </tr>
+        <tr>
+          <td><strong>Rate-Limit Counters</strong></td>
+          <td><strong>Per-replica if local</strong> (requires shared Redis/Envoy RLS for strict global limits).</td>
+          <td>A per-replica limit of <em>R</em> req/min multiplies to <em>3R</em> across 3 replicas under round robin, and bursts trigger inconsistent <code>429</code> throttling depending on replica selection.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Per-Call gRPC Load Balancing (HTTP/2 vs. TCP)</h3>
+    <p>
+      The gRPC load generator creates <strong>one persistent TCP/HTTP/2 channel</strong> and sends every unary
+      <code>GetAttendance</code> call over it. Plain TCP proxying in Envoy selects a replica once per connection, pinning
+      all calls onto one backend while B and C remain idle. Configuring <code>grpc_listener</code> with
+      <code>codec_type: HTTP2</code> and <code>grpc_cluster</code> with <code>HttpProtocolOptions</code>
+      (<code>explicit_http_config.http2_protocol_options: {}</code>) enables L7 HTTP/2 stream multiplexing so Envoy routes
+      each RPC independently across replicas.
+    </p>
+
+    <div class="screenshot-box" id="shot-1">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 1 — Docker Stack &amp; Prometheus Direct Scrape Targets (Part A)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-1')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture <code>docker compose ps</code> and <code>http://localhost:9091/targets</code> showing all 7 targets (<code>attendance-http</code> ×3, <code>attendance-grpc</code> ×3, <code>envoy</code>) in <code>UP</code> state.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-1', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 1: Docker Compose and Prometheus targets">
+    </div>
+
+    <!-- ========================================================= PART B -->
+    <h2>Part B: Observability, Direct Scraping, and A-Only Baseline</h2>
+    <p>
+      <strong>Direct Scraping &amp; Label Hygiene:</strong> Prometheus scrapes <code>10.250.0.11–.13</code> on
+      <code>:8000</code> (HTTP) and <code>:8001</code> (gRPC) and Envoy on <code>10.250.0.20:9901</code> every
+      <code>2s</code>. Scraping via Envoy's balanced endpoint would obscure idle replicas and confuse replica counts.
+      Unique <code>trace_id</code> and <code>student_id</code> values are excluded from Prometheus labels to prevent
+      cardinality explosion, while <code>obs.prime_metrics()</code> initializes zero-valued series so idle replicas B
+      and C explicitly display at <code>0</code>.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Dashboard Metric (HTTP &amp; gRPC rows)</th>
+          <th scope="col">PromQL Expression (Time Window: <code>30s</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Request / Call Rate</td>
+          <td><code>sum by (replica) (rate(http_requests_total[30s]))</code> &amp; <code>rate(grpc_requests_total[30s])</code></td>
+        </tr>
+        <tr>
+          <td>Traffic Share (%)</td>
+          <td><code>100 * sum by (replica) (rate(http_requests_total[30s])) / clamp_min(sum(rate(http_requests_total[30s])), 1e-9)</code></td>
+        </tr>
+        <tr>
+          <td>Active Requests</td>
+          <td><code>sum by (replica) (http_active_requests)</code> &amp; <code>sum by (replica) (grpc_active_requests)</code></td>
+        </tr>
+        <tr>
+          <td>p50 / p95 Response Time (ms)</td>
+          <td><code>1000 * histogram_quantile(0.50|0.95, sum by (le, replica) (rate(*_request_duration_seconds_bucket[30s])))</code></td>
+        </tr>
+        <tr>
+          <td>Errors by Status</td>
+          <td><code>sum by (replica, status) (rate(http_requests_total{status!~"2.."}[30s]))</code> &amp; <code>code!="OK"</code> + Envoy 5xx/connect fails</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      <strong>Part B Baseline Measurements (<code>50 RPS</code>, <code>60s</code>, open-loop):</strong><br>
+      • <strong>HTTP:</strong> Target <code>50</code> RPS | Actual <span class="fill" contenteditable="true">[ENTER]</span> RPS | Sent <code>3000</code> | Success <span class="fill" contenteditable="true">[ENTER]</span> | Fail <span class="fill" contenteditable="true">[ENTER]</span> | Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span> (100% on A).<br>
+      • <strong>gRPC:</strong> Target <code>50</code> RPS | Actual <span class="fill" contenteditable="true">[ENTER]</span> RPS | Sent <code>3000</code> | Success <span class="fill" contenteditable="true">[ENTER]</span> | Fail <span class="fill" contenteditable="true">[ENTER]</span> | Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span> (100% on A).
+    </p>
+
+    <div class="screenshot-box" id="shot-2">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 2 — Part B Grafana Dashboard (A Handles 100%, B &amp; C Idle)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-2')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana (<code>http://localhost:3000/d/a3-envoy-lb</code>) during Part B showing both HTTP and gRPC panels at 100% Replica A and 0 on B/C.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-2', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 2: Part B Grafana Dashboard">
+    </div>
+
+    <div class="screenshot-box" id="shot-3">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 3 — Part B Open-Loop Load Generator Output (HTTP &amp; gRPC)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-3')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture terminal output from <code>load_generator.py</code> showing Target/Actual RPS, Sent, Successes, Failures, Client p95, and <code>Sample trace_id</code>.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-3', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 3: Part B Load Generator output">
+    </div>
+
+    <h3>Kibana &amp; Elasticsearch Trace Correlation Query &amp; Correlated Log Pairs</h3>
+    <p>In <strong>Kibana Discover</strong> (<code>http://localhost:5601</code>, Data View <code>attendance-logs-*</code>), filter with <code>trace_id : "&lt;TRACE_ID&gt;"</code>, or query Elasticsearch directly:</p>
+    <pre>POST http://localhost:9200/attendance-logs-*/_search
+{
+  "size": 10,
+  "sort": [{ "@timestamp": "asc" }],
+  "query": { "term": { "trace_id": "&lt;TRACE_ID&gt;" } }
+}</pre>
+
+    <p><strong>HTTP Pair (Envoy + <code>attendance-http</code>) — Trace ID:</strong> <span class="fill" contenteditable="true">[ENTER HTTP_TRACE_ID]</span></p>
+    <pre class="editable-log" contenteditable="true">[PASTE CORRELATED HTTP ENVOY + REPLICA JSON LOGS FROM scripts/analyze_results.py]</pre>
+
+    <p><strong>gRPC Pair (Envoy + <code>attendance-grpc</code>) — Trace ID:</strong> <span class="fill" contenteditable="true">[ENTER GRPC_TRACE_ID]</span></p>
+    <pre class="editable-log" contenteditable="true">[PASTE CORRELATED GRPC ENVOY + REPLICA JSON LOGS FROM scripts/analyze_results.py]</pre>
+
+    <div class="screenshot-box" id="shot-4">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 4 — Kibana Discover / Elasticsearch Log Correlation (HTTP &amp; gRPC Trace Pairs)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-4')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Kibana Discover (<code>trace_id : "&lt;TRACE_ID&gt;"</code>) showing both the <code>envoy</code> document and the matching <code>attendance-http</code> / <code>attendance-grpc</code> document sharing the same <code>trace_id</code>.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-4', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 4: Elasticsearch correlation">
+    </div>
+
+    <!-- ========================================================= PART C -->
+    <h2>Part C: Equal-Weight Round Robin Baseline (1:1:1)</h2>
+    <p>
+      Activating <code>envoy-part-c-rr.yaml</code> adds Replicas B and C with weight <code>1</code> each alongside A.
+      <strong>Measured shares vs. 33.3%:</strong> HTTP = <span class="fill" contenteditable="true">[ENTER A% / B% / C%]</span>
+      (Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span>); gRPC = <span class="fill" contenteditable="true">[ENTER A% / B% / C%]</span>
+      (Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span>). Compared to Part B, splitting 50 RPS across three
+      replicas lowers per-replica throughput from <code>50 RPS</code> to <code>~16.67 RPS</code> and divides thread/SQLite
+      concurrency by 3×, reducing queueing and stabilizing tail latency. Because Envoy terminates gRPC over HTTP/2, single-channel
+      calls spread evenly to ~33.3% across A, B, and C.
+    </p>
+
+    <div class="screenshot-box" id="shot-5">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 5 — Part C Grafana Dashboard (Equal-Weight 1:1:1 Round Robin)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-5')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana showing HTTP and gRPC Traffic Share settling at ~33.3% per replica (~16.7 RPS each).</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-5', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 5: Part C Round Robin Dashboard">
+    </div>
+
+    <!-- ========================================================= PART D -->
+    <h2>Part D: Experiments, Master Summary Table, and Conclusions</h2>
+    <p>
+      All experiments start from Part C's healthy <code>1:1:1</code> round-robin configuration with client retries disabled
+      and Envoy circuit breakers raised to <code>100,000</code>, run the <code>50 RPS × 60s</code> workload per interface,
+      and restore clean state afterward.
+    </p>
+
+    <h3>D.1 Weighted Round Robin (A:B:C = 2:1:1)</h3>
+    <ul>
+      <li><strong>Prediction:</strong> A receives ~<code>50%</code> (~<code>25 RPS</code>) and B &amp; C receive ~<code>25%</code> (~<code>12.5 RPS</code>) each. A's active request count doubles relative to B/C, while per-request latency stays equal or increases slightly under load because weight changes traffic share without adding CPU/DB capacity.</li>
+      <li><strong>Observations:</strong> HTTP shares <span class="fill" contenteditable="true">[ENTER]</span>, Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span> | gRPC shares <span class="fill" contenteditable="true">[ENTER]</span>, Client p95 <span class="fill" contenteditable="true">[ENTER] ms</span>.</li>
+      <li><strong>Explanation:</strong> Envoy dispatches two slots to A for every one slot to B and C, matching <code>50%:25%:25%</code>. By Little's Law (<em>L = λW</em>), doubling λ<sub>A</sub> doubles A's active requests L<sub>A</sub> without raising capacity μ<sub>A</sub>.</li>
+    </ul>
+
+    <div class="screenshot-box" id="shot-6">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 6 — Experiment D.1 Weighted Round Robin (2:1:1)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-6')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana showing ~50% on Replica A and ~25% each on Replicas B and C across HTTP and gRPC.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-6', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 6: Part D.1 Weighted Round Robin">
+    </div>
+
+    <h3>D.2 Least Request vs. Round Robin (200 ms Fixed Delay on Replica B)</h3>
+    <ul>
+      <li><strong>Prediction:</strong> With <code>data/control/delay_B.ms = 200</code>, blind <code>ROUND_ROBIN</code> still sends ~<code>33.3%</code> to B, causing <em>L<sub>B</sub> = 16.67 × 0.205 ≈ 3.4</em> active requests to queue on B and driving overall client p95 above <code>200 ms</code>. Power-of-Two-Choices <code>LEAST_REQUEST</code> avoids B whenever B holds active calls, shrinking B's share sharply (&lt;10%), capping B's active requests, and restoring client p95 near normal fast-replica latency.</li>
+      <li><strong>Observations (D.2a RR + Delay):</strong> HTTP shares <span class="fill" contenteditable="true">[ENTER]</span>, p95 <span class="fill" contenteditable="true">[ENTER] ms</span> | gRPC shares <span class="fill" contenteditable="true">[ENTER]</span>, p95 <span class="fill" contenteditable="true">[ENTER] ms</span>.</li>
+      <li><strong>Observations (D.2b LR + Delay):</strong> HTTP shares <span class="fill" contenteditable="true">[ENTER]</span>, p95 <span class="fill" contenteditable="true">[ENTER] ms</span> | gRPC shares <span class="fill" contenteditable="true">[ENTER]</span>, p95 <span class="fill" contenteditable="true">[ENTER] ms</span>.</li>
+      <li><strong>Explanation:</strong> Because <code>/health</code> is un-delayed, slow Replica B continues passing health checks. Only concurrency-aware routing (<code>LEAST_REQUEST</code>) detects the higher active-request backlog caused by B's 200 ms service time and shifts traffic onto A and C.</li>
+    </ul>
+
+    <div class="screenshot-box" id="shot-7">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 7 — Experiment D.2a Round Robin + 200 ms Delay on Replica B</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-7')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana showing ~33.3% share still routed to B, B's active requests elevated, and B's p50/p95 ~200+ ms.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-7', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 7: Part D.2a RR + Delay">
+    </div>
+
+    <div class="screenshot-box" id="shot-8">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 8 — Experiment D.2b Least Request + 200 ms Delay on Replica B</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-8')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana showing Envoy Least Request draining B's share down while A and C absorb ~90%+ of requests.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-8', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 8: Part D.2b Least Request + Delay">
+    </div>
+
+    <h3>D.3 Failure and Recovery with Active Health Checks</h3>
+    <ul>
+      <li><strong>Health-Check Settings (<code>envoy-part-d-healthcheck.yaml</code>):</strong> <code>interval: 2s</code>, <code>timeout: 1s</code>, <code>unhealthy_threshold: 2</code>, <code>healthy_threshold: 2</code> (HTTP <code>GET /health</code>, gRPC <code>grpc.health.v1.Health/Check</code>).</li>
+      <li><strong>Prediction:</strong> Stopping B at <code>t=15s</code> requires 2 failed probes (<code>2.0–4.0s</code>, max <code>5s</code>) to eject B, producing brief <code>503 UF</code> / <code>UNAVAILABLE</code> client errors before traffic shifts <code>50%:50%</code> onto A &amp; C. Starting B at <code>t=35s</code> requires container boot + 2 passing probes (<code>2.0–4.0s</code> after listening) to restore <code>33.3%</code> three-way routing.</li>
+      <li><strong>Observations:</strong> HTTP error rate <span class="fill" contenteditable="true">[ENTER]%</span>, removal ~<span class="fill" contenteditable="true">[ENTER]s</span>, recovery ~<span class="fill" contenteditable="true">[ENTER]s</span> | gRPC error rate <span class="fill" contenteditable="true">[ENTER]%</span>, removal ~<span class="fill" contenteditable="true">[ENTER]s</span>, recovery ~<span class="fill" contenteditable="true">[ENTER]s</span>.</li>
+      <li><strong>Explanation:</strong> Active probes run independently of data-plane errors; once <code>unhealthy_threshold: 2</code> fails, Envoy drops <code>healthy_endpoints</code> from 3 to 2 and eliminates client errors until B passes <code>healthy_threshold: 2</code> probes after restart.</li>
+    </ul>
+
+    <div class="screenshot-box" id="shot-9">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 9 — Experiment D.3 Failure &amp; Recovery (Active Health Checks)</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-9')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture Grafana showing Envoy Healthy Endpoints (3 -&gt; 2 -&gt; 3), transient errors during the 2–4s removal window, 50/50 failover, and recovery.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-9', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 9: Part D.3 Failure and Recovery">
+    </div>
+
+    <h3>Master Summary Table (All 12 Runs)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Run / interface</th>
+          <th scope="col">Policy and fault</th>
+          <th scope="col">Target / actual RPS</th>
+          <th scope="col">A/B/C traffic shares</th>
+          <th scope="col">Client p95</th>
+          <th scope="col">Error rate</th>
+          <th scope="col">Explanation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Part B (HTTP)</td><td>Single replica (A only), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">100 / 0 / 0</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Only A in cluster; B &amp; C idle.</td></tr>
+        <tr><td>Part B (gRPC)</td><td>Single replica (A only), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">100 / 0 / 0</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Only A in cluster; B &amp; C idle.</td></tr>
+        <tr><td>Part C (HTTP)</td><td>Round robin (1:1:1), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Equal RR splits load ~1/3 each.</td></tr>
+        <tr><td>Part C (gRPC)</td><td>Round robin (1:1:1), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>HTTP/2 per-RPC routing ~1/3 each.</td></tr>
+        <tr><td>Part D.1 (HTTP)</td><td>Weighted RR (2:1:1), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Double weight gives A ~50% share.</td></tr>
+        <tr><td>Part D.1 (gRPC)</td><td>Weighted RR (2:1:1), no fault</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Double weight gives A ~50% share.</td></tr>
+        <tr><td>Part D.2a (HTTP)</td><td>RR (1:1:1) + 200 ms delay on B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Blind RR hits slow B ~33%; p95 &gt;200 ms.</td></tr>
+        <tr><td>Part D.2a (gRPC)</td><td>RR (1:1:1) + 200 ms delay on B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Blind RR hits slow B ~33%; p95 &gt;200 ms.</td></tr>
+        <tr><td>Part D.2b (HTTP)</td><td>Least request (1:1:1) + 200 ms B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>P2C avoids queued B; p95 stays low.</td></tr>
+        <tr><td>Part D.2b (gRPC)</td><td>Least request (1:1:1) + 200 ms B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>P2C avoids queued B; p95 stays low.</td></tr>
+        <tr><td>Part D.3 (HTTP)</td><td>RR + active HC; stop/start B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Ejects B in 2–4s; recovers after start.</td></tr>
+        <tr><td>Part D.3 (gRPC)</td><td>RR + active HC; stop/start B</td><td>50 / <span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER]</span></td><td><span class="fill" contenteditable="true">[ENTER] ms</span></td><td><span class="fill" contenteditable="true">[ENTER]%</span></td><td>Ejects B in 2–4s; recovers after start.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout">
+      <strong>Envoy Access Log Cross-Check (<code>/logs/envoy.log</code>):</strong>
+      For run <span class="fill" contenteditable="true">[e.g. Part C HTTP]</span>, <code>scripts/analyze_results.py</code> counted
+      <code>A=</code><span class="fill" contenteditable="true">[ENTER]</span>,
+      <code>B=</code><span class="fill" contenteditable="true">[ENTER]</span>,
+      <code>C=</code><span class="fill" contenteditable="true">[ENTER]</span> out of
+      <span class="fill" contenteditable="true">[ENTER]</span> logged entries (<span class="fill" contenteditable="true">[ENTER %]</span>),
+      matching the Grafana Traffic Share panel.
+    </div>
+
+    <div class="screenshot-box" id="shot-10">
+      <div class="screenshot-header">
+        <span class="screenshot-title">Screenshot 10 — Summary Table &amp; Envoy Access Log Cross-Check Output</span>
+        <button type="button" class="clear-btn no-print" onclick="clearShot('shot-10')">Remove</button>
+      </div>
+      <p class="screenshot-desc">Capture terminal output of <code>python scripts/analyze_results.py</code> showing the generated Markdown summary table and <code>envoy.log</code> cross-check.</p>
+      <div class="screenshot-controls no-print">
+        <input type="file" accept="image/*" onchange="loadShot('shot-10', this)">
+      </div>
+      <img class="screenshot-preview" alt="Screenshot 10: analyze_results.py summary">
+    </div>
+
+    <h3>Conclusions</h3>
+    <ol>
+      <li><strong>Recommended Strategy (HTTP &amp; gRPC):</strong> <strong>Least Request (P2C) + Active Health Checks</strong> for both HTTP and gRPC (with HTTP/2 upstream pooling on gRPC). It matches round robin when all replicas are healthy, automatically routes around slow/degraded replicas that still pass <code>/health</code> (Part D.2b), and evicts crashed nodes within 2–4s (Part D.3).</li>
+      <li><strong>Workload Where Another Policy Fits Better:</strong> For stateful or per-student in-memory caching workloads, <strong>Consistent Hashing (<code>RING_HASH</code> / <code>MAGLEV</code>)</strong> keyed on <code>student_id</code> outperforms Least Request by preserving cache locality across calls. On unequal hardware, weighted least request outperforms equal weights.</li>
+      <li><strong>If Envoy Stops &amp; One Improvement:</strong> Envoy is a single point of failure: stopping it breaks all HTTP (<code>:8080</code>) and gRPC (<code>:9090</code>) client requests with connection refused while replicas sit healthy and idle. <strong>Improvement:</strong> run an active-active pair of Envoy instances behind a virtual IP (Keepalived VRRP) or cloud L4 Network Load Balancer probing <code>:9901/ready</code>.</li>
+    </ol>
+
+    <p style="font-size: 11.5px; color: var(--muted); margin-top: 18px;">
+      <strong>Reused Work &amp; Citations:</strong> Extends the Assignment 2 Attendance Service (Flask/Gunicorn HTTP + unary gRPC + SQLite) and A1/A2 observability stack (Prometheus, Grafana, Filebeat, Elasticsearch). Envoy v1.30 policies and active health checks follow official Envoy documentation.
+    </p>
+  </main>
+
+  <script>
+    function loadShot(boxId, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const box = document.getElementById(boxId);
+      const img = box.querySelector(".screenshot-preview");
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        img.src = e.target.result;
+        box.classList.add("has-image");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearShot(boxId) {
+      const box = document.getElementById(boxId);
+      const img = box.querySelector(".screenshot-preview");
+      const input = box.querySelector('input[type="file"]');
+      img.removeAttribute("src");
+      if (input) input.value = "";
+      box.classList.remove("has-image");
+    }
+  </script>
+</body>
+</html>

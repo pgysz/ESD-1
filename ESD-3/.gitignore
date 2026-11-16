@@ -1,0 +1,7 @@
+data/*
+!data/.gitkeep
+!data/control/
+logs/*
+!logs/.gitkeep
+__pycache__/
+results/

@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package attendance.v1;
+
+// Minimal stand-in for the A2 gRPC service: one read-only unary RPC (used as test
+// traffic) and one write RPC that enforces the duplicate-prevention rule.
+service AttendanceService {
+  rpc GetAttendance(GetAttendanceRequest) returns (GetAttendanceResponse);
+  rpc MarkAttendance(MarkAttendanceRequest) returns (MarkAttendanceResponse);
+}
+
+message GetAttendanceRequest { string student_id = 1; }
+
+message AttendanceRecord {
+  string student_id = 1;
+  string class_date = 2;
+  string status = 3;
+}
+
+message GetAttendanceResponse {
+  repeated AttendanceRecord records = 1;
+  string served_by = 2;
+}
+
+message MarkAttendanceRequest {
+  string student_id = 1;
+  string class_date = 2;
+  string status = 3;
+}
+
+message MarkAttendanceResponse {
+  bool created = 1;
+  string served_by = 2;
+}

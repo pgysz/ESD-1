@@ -1,0 +1,164 @@
+# A3: three application replicas + Envoy + the A1/A2 observability stack.
+#
+# Fixed IPs on `a3net` (10.250.0.0/24) matter for two reasons:
+#  1. envoy/generate_configs.py renders replica addresses as STATIC endpoints, so Envoy
+#     never re-resolves a name while replica-b is stopped (Part D.3's health check is the
+#     only thing that removes/restores it).
+#  2. Prometheus scrapes replica-a/b/c and envoy:9901 directly over this network
+#     (prometheus.yml), bypassing the balanced route Envoy exposes to clients.
+#
+# Swap Envoy's active config by copying one of envoy/envoy-part-*.yaml over
+# envoy/active.yaml and running `docker compose restart envoy`.
+
+networks:
+  a3net:
+    ipam:
+      config:
+        - subnet: 10.250.0.0/24
+
+volumes:
+  es_data:
+  grafana_data:
+  filebeat_data:
+
+services:
+  replica-a:
+    build: .
+    image: a3-attendance:latest
+    environment:
+      REPLICA_ID: "A"
+      INJECT_DELAY_MS: "0"
+    volumes:
+      - ./data:/data
+      - ./logs:/logs
+    networks:
+      a3net: { ipv4_address: 10.250.0.11 }
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+
+  replica-b:
+    build: .
+    image: a3-attendance:latest
+    environment:
+      REPLICA_ID: "B"
+      # Part D: set to e.g. 200 for the fixed-delay runs, back to 0 to restore.
+      INJECT_DELAY_MS: "0"
+    volumes:
+      - ./data:/data
+      - ./logs:/logs
+    networks:
+      a3net: { ipv4_address: 10.250.0.12 }
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+
+  replica-c:
+    build: .
+    image: a3-attendance:latest
+    environment:
+      REPLICA_ID: "C"
+      INJECT_DELAY_MS: "0"
+    volumes:
+      - ./data:/data
+      - ./logs:/logs
+    networks:
+      a3net: { ipv4_address: 10.250.0.13 }
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+
+  envoy:
+    image: envoyproxy/envoy:v1.30-latest
+    volumes:
+      - ./envoy/active.yaml:/etc/envoy/envoy.yaml:ro
+      - ./logs:/logs
+    ports:
+      - "8080:8080"   # HTTP  (client -> Envoy)
+      - "9090:9090"   # gRPC  (client -> Envoy)
+      - "9901:9901"   # Envoy admin + /stats/prometheus
+    networks:
+      a3net: { ipv4_address: 10.250.0.20 }
+    depends_on:
+      - replica-a
+      - replica-b
+      - replica-c
+    environment:
+      ENVOY_UID: "0"   # official image drops to a non-root user; root can write ./logs
+      ENVOY_GID: "0"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--service-cluster", "a3-envoy"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9091:9090"
+    networks:
+      a3net: { ipv4_address: 10.250.0.30 }
+    depends_on:
+      - replica-a
+      - replica-b
+      - replica-c
+      - envoy
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    networks:
+      a3net: { ipv4_address: 10.250.0.40 }
+    depends_on:
+      - prometheus
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      a3net: { ipv4_address: 10.250.0.50 }
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    environment:
+      ELASTICSEARCH_HOSTS: "http://10.250.0.50:9200"
+    ports:
+      - "5601:5601"
+    networks:
+      a3net: { ipv4_address: 10.250.0.55 }
+    depends_on:
+      - elasticsearch
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    user: root
+    volumes:
+      - ./observability/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./logs:/logs:ro
+      - filebeat_data:/usr/share/filebeat/data
+    networks:
+      a3net: { ipv4_address: 10.250.0.60 }
+    depends_on:
+      - elasticsearch
+    command: ["filebeat", "-e", "--strict.perms=false"]

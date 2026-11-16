@@ -1,0 +1,33 @@
+filebeat.inputs:
+  - type: filestream
+    id: a3-json-logs
+    enabled: true
+    paths:
+      - /logs/envoy.log
+      - /logs/replica-*.log
+    parsers:
+      - ndjson:
+          target: ""
+          overwrite_keys: true
+          add_error_key: true
+
+processors:
+  - convert:
+      fields:
+        - { from: "duration_ms", type: "float" }
+        - { from: "response_code", type: "integer" }
+      ignore_missing: true
+      fail_on_error: false
+
+output.elasticsearch:
+  hosts:
+    - "http://10.250.0.50:9200"
+  index: "attendance-logs-%{+yyyy.MM.dd}"
+
+setup.kibana:
+  host: "http://10.250.0.55:5601"
+
+setup.ilm.enabled: false
+setup.template.enabled: false
+setup.template.name: "attendance-logs"
+setup.template.pattern: "attendance-logs-*"
